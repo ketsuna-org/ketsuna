@@ -2,8 +2,8 @@ name: Deploy Ketsuna
 
 on:
   push:
-    branches: ["main"]
-  workflow_dispatch:
+    branches:
+      - main
 
 jobs:
   deploy:
@@ -12,32 +12,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Load persistent production .env if present
+      - name: Build Docker image
+        run: docker build -t ketsuna:latest .
+
+      - name: Import image into K3s containerd
         run: |
-          if [ -f /etc/ketsuna/.env ]; then
-            cp /etc/ketsuna/.env .env
-          elif [ -f "$HOME/ketsuna.env" ]; then
-            cp "$HOME/ketsuna.env" .env
-          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+          docker save ketsuna:latest | $SUDO k3s ctr images import -
 
-      - name: Build and restart single container
-        run: docker compose up -d --build --remove-orphans
-
-      - name: Healthcheck
+      - name: Apply Kubernetes manifests and rollout
         run: |
-          PORT_TO_CHECK="${APP_PORT:-8080}"
-          if [ -f .env ]; then
-            set -a; source .env; set +a
-            PORT_TO_CHECK="${APP_PORT:-8080}"
-          fi
-          for i in $(seq 1 15); do
-            if curl -fsS "http://127.0.0.1:${PORT_TO_CHECK}/api/health"; then
-              echo "Ketsuna is healthy!"
-              exit 0
-            fi
-            sleep 2
-          done
-          exit 1
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+          $SUDO k3s kubectl apply -f k8s/ketsuna.yaml
+          $SUDO k3s kubectl rollout restart deployment/ketsuna -n ketsuna
+          $SUDO k3s kubectl rollout status deployment/ketsuna -n ketsuna --timeout=120s
 
-      - name: Prune unused images
+      - name: Prune unused Docker images
         run: docker image prune -f

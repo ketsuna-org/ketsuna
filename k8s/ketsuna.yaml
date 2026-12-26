@@ -1,0 +1,125 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ketsuna
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ketsuna-data
+  namespace: ketsuna
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ketsuna
+  namespace: ketsuna
+  labels:
+    app: ketsuna
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ketsuna
+  template:
+    metadata:
+      labels:
+        app: ketsuna
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: vmi3680856
+      containers:
+        - name: ketsuna
+          image: docker.io/library/ketsuna:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "8080"
+            - name: RUST_LOG
+              value: "info"
+            - name: DATABASE_URL
+              value: "sqlite:///data/ketsuna.db?mode=rwc"
+            - name: STATIC_DIR
+              value: "/app/public"
+          envFrom:
+            - secretRef:
+                name: ketsuna-env
+                optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ketsuna-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ketsuna
+  namespace: ketsuna
+spec:
+  type: ClusterIP
+  selector:
+    app: ketsuna
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ketsuna-tls
+  namespace: ketsuna
+spec:
+  secretName: ketsuna-tls
+  issuerRef:
+    name: letsencrypt-http01
+    kind: ClusterIssuer
+  dnsNames:
+    - ketsuna.com
+    - www.ketsuna.com
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: ketsuna
+  namespace: ketsuna
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`ketsuna.com`) || Host(`www.ketsuna.com`)
+      services:
+        - name: ketsuna
+          port: 8080
+  tls:
+    secretName: ketsuna-tls
