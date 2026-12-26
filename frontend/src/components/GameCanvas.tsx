@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Crosshair } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { Army, BossInfo, Cell, GoldenPixel, OwnerMeta, SeaLane, StrategicNode, ToolType } from '../types/game';
 
 export interface FxWave {
@@ -51,6 +52,7 @@ export const GameCanvas: React.FC<Props> = ({
   capitalY,
   onCellClick,
 }) => {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const miniMapRef = useRef<HTMLCanvasElement | null>(null);
@@ -990,11 +992,11 @@ export const GameCanvas: React.FC<Props> = ({
     const cell = cells[hoverCell.y * width + hoverCell.x];
     if (cell) {
       if (cell.is_water) {
-        hoverLabel = 'OCEAN';
+        hoverLabel = t('ocean');
       } else if (cell.building) {
-        hoverLabel = `${cell.building.toUpperCase()} Niv.${cell.building_level ?? 1} (${cell.hp} PV)`;
+        hoverLabel = `${cell.building.toUpperCase()} ${t('lvl')}${cell.building_level ?? 1} (${cell.hp} PV)`;
       } else if (cell.is_capital) {
-        hoverLabel = 'CAPITALE';
+        hoverLabel = t('capital');
       } else if (activeTool === 'pixel' && userId && cell.owner_id !== userId) {
         if (!cell.owner_id) {
           hoverLabel = '5 EN';
@@ -1007,7 +1009,7 @@ export const GameCanvas: React.FC<Props> = ({
               if (cells[ny * width + nx]?.owner_id === userId) adj++;
             }
           }
-          hoverLabel = adj >= 2 ? '5 EN FLANC' : '10 EN';
+          hoverLabel = adj >= 2 ? `5 EN ${t('flank')}` : '10 EN';
         }
       }
     }
@@ -1035,7 +1037,7 @@ export const GameCanvas: React.FC<Props> = ({
         width={160}
         height={85}
         onClick={handleMiniMapClick}
-        title="Mini-map (cliquez pour vous déplacer)"
+        title={t('minimap_tip')}
         className="hidden sm:block fixed left-3 bottom-24 z-30 clip-chamfer-sm border border-cyan-500/40 bg-[#020611]/95 shadow-[0_0_20px_rgba(6,182,212,0.18)] cursor-pointer"
       />
 
@@ -1067,14 +1069,14 @@ export const GameCanvas: React.FC<Props> = ({
           title="Zoom to capital"
           className="px-2.5 h-9 clip-chamfer-sm bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-xs font-bold hover:bg-emerald-500/30 shadow-lg flex items-center gap-1 uppercase"
         >
-          <Crosshair className="w-3.5 h-3.5" /> CAPITALE
+          <Crosshair className="w-3.5 h-3.5" /> {t('zoom_capital')}
         </button>
       </div>
 
       {selectedGolden && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border border-amber-400/70 clip-chamfer p-3.5 shadow-2xl max-w-xs text-xs font-mono">
           <div className="flex items-center justify-between gap-4 mb-1">
-            <span className="font-bold text-amber-300">BALISE OR ({selectedGolden.x}, {selectedGolden.y})</span>
+            <span className="font-bold text-amber-300">{t('golden_beacon')} ({selectedGolden.x}, {selectedGolden.y})</span>
             <button onClick={() => setSelectedGolden(null)} className="text-slate-400 hover:text-white">X</button>
           </div>
           <p className="text-slate-200 mb-2">{selectedGolden.message}</p>

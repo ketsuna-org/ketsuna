@@ -101,11 +101,11 @@ pub fn spawn_background_tasks(engine: Arc<RwLock<GameEngine>>, pool: SqlitePool)
         }
     });
 
-    // 3. Autonomous AI bots tick every 75 seconds
+    // 3. Autonomous AI bots tick every 30 seconds (0.5 min passive economy)
     let engine_bots = engine.clone();
     let pool_bots = pool.clone();
     tokio::spawn(async move {
-        let mut ticker = interval(Duration::from_secs(75));
+        let mut ticker = interval(Duration::from_secs(30));
         loop {
             ticker.tick().await;
             let mut eng = engine_bots.write().await;

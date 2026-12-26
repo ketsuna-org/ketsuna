@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, clearToken, getToken } from './services/api';
 import { KetsunaWs } from './services/ws';
 import { sound } from './services/sound';
+import { useI18n } from './i18n';
 import type {
   Army,
   BossInfo,
@@ -28,6 +29,7 @@ import { CoalitionPanel } from './components/CoalitionPanel';
 import { HallOfFameModal } from './components/HallOfFameModal';
 
 export function App() {
+  const { t } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [width, setWidth] = useState(100);
   const [height, setHeight] = useState(100);
@@ -117,7 +119,7 @@ export function App() {
           }
           if (ev.army.owner_id === user.id) {
             setSelectedArmyId(ev.army.id);
-            showToast('ARMEE PRETE // CLIQUEZ SUR UNE DESTINATION SUR LA CARTE');
+            showToast(t('army_ready'));
           }
           return [...prev, ev.army];
         });
