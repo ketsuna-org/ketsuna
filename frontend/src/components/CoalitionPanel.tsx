@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Users, X, Copy } from 'lucide-react';
 import { api } from '../services/api';
+import { useI18n } from '../i18n';
 import type { Coalition } from '../types/game';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export const CoalitionPanel: React.FC<Props> = ({ isGuest, onClose, onNeedUpgrade }) => {
+  const { t } = useI18n();
   const [coalition, setCoalition] = useState<Coalition | null>(null);
   const [memberCount, setMemberCount] = useState(0);
   const [tag, setTag] = useState('');
@@ -67,14 +69,14 @@ export const CoalitionPanel: React.FC<Props> = ({ isGuest, onClose, onNeedUpgrad
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-slate-800/80 border border-slate-700">
             <div className="text-lg font-black text-white">[{coalition.tag}] {coalition.name}</div>
-            <p className="text-xs text-slate-400 mt-1">{memberCount} membre(s)</p>
+            <p className="text-xs text-slate-400 mt-1">{memberCount} {t('members_label')}</p>
             <div className="mt-3 flex items-center justify-between bg-slate-900 px-3 py-2 rounded-lg text-xs">
               <span className="text-slate-300 font-mono">{coalition.invite_code}</span>
               <button
                 onClick={() => navigator.clipboard.writeText(`${window.location.origin}/?invite=${coalition.invite_code}`)}
                 className="text-sky-400 hover:text-sky-300 flex items-center gap-1"
               >
-                <Copy className="w-3.5 h-3.5" /> Copier lien
+                <Copy className="w-3.5 h-3.5" /> {t('copy_link')}
               </button>
             </div>
           </div>
@@ -82,14 +84,14 @@ export const CoalitionPanel: React.FC<Props> = ({ isGuest, onClose, onNeedUpgrad
       ) : (
         <div className="space-y-5">
           <form onSubmit={handleCreate} className="space-y-2.5 p-3 rounded-xl bg-slate-800/60 border border-slate-700">
-            <h3 className="text-xs font-bold text-slate-300 uppercase">Créer une Coalition</h3>
+            <h3 className="text-xs font-bold text-slate-300 uppercase">{t('create_coalition')}</h3>
             <input
               type="text"
               maxLength={5}
               required
               value={tag}
               onChange={(e) => setTag(e.target.value)}
-              placeholder="TAG (2-5 lettres)"
+              placeholder={t('tag_placeholder')}
               className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
             />
             <input
@@ -97,16 +99,16 @@ export const CoalitionPanel: React.FC<Props> = ({ isGuest, onClose, onNeedUpgrad
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Nom de la Coalition"
+              placeholder={t('coalition_name_placeholder')}
               className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
             />
             <button type="submit" className="w-full py-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs">
-              Fonder
+              {t('found_btn')}
             </button>
           </form>
 
           <form onSubmit={handleJoin} className="space-y-2.5 p-3 rounded-xl bg-slate-800/60 border border-slate-700">
-            <h3 className="text-xs font-bold text-slate-300 uppercase">Rejoindre via Code</h3>
+            <h3 className="text-xs font-bold text-slate-300 uppercase">{t('join_code_title')}</h3>
             <input
               type="text"
               required
@@ -116,7 +118,7 @@ export const CoalitionPanel: React.FC<Props> = ({ isGuest, onClose, onNeedUpgrad
               className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
             />
             <button type="submit" className="w-full py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">
-              Rejoindre
+              {t('join_btn')}
             </button>
           </form>
           {error && <p className="text-xs text-rose-400">{error}</p>}

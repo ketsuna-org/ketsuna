@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Crosshair, Radio, RefreshCw, ShieldAlert, X, Zap, Cog, Coins, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
+import { useI18n } from '../i18n';
 import type { User } from '../types/game';
 
 interface Props {
@@ -54,6 +55,7 @@ const CREDIT_PACKS = [
 ];
 
 export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('supply');
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [broadcastMsg, setBroadcastMsg] = useState('');
@@ -129,10 +131,10 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950/90 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[10px] font-mono tracking-[0.25em] text-cyan-400 uppercase">
-              KETSUNA WAR ROOM // TERMINAL DE REQUISITION
+              {t('shop_sub')}
             </div>
             <div className="text-base font-black tracking-wider text-white uppercase">
-              CENTRE LOGISTIQUE & ARMEMENTS
+              {t('shop_main_title')}
             </div>
           </div>
 
@@ -159,20 +161,20 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
         {/* Tactical Tabs */}
         <div className="grid grid-cols-3 border-b border-slate-800 bg-slate-950/70 font-mono text-xs">
           {[
-            { id: 'supply' as const, label: '01 // RAVITAILLEMENT' },
-            { id: 'credits' as const, label: '02 // CREDITS (CR)' },
-            { id: 'ops' as const, label: '03 // OPS SPECIALES' },
-          ].map((t) => (
+            { id: 'supply' as const, label: t('tab_supply') },
+            { id: 'credits' as const, label: t('tab_credits') },
+            { id: 'ops' as const, label: t('tab_ops') },
+          ].map((tb) => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
+              key={tb.id}
+              onClick={() => setTab(tb.id)}
               className={`py-2.5 px-2 font-bold tracking-wider transition border-b-2 ${
-                tab === t.id
+                tab === tb.id
                   ? 'border-cyan-400 text-cyan-300 bg-cyan-500/10'
                   : 'border-transparent text-slate-500 hover:text-slate-300'
               }`}
             >
-              {t.label}
+              {tb.label}
             </button>
           ))}
         </div>
@@ -197,25 +199,27 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                           p.featured ? 'bg-amber-400 text-slate-950' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                         }`}
                       >
-                        {p.badge}
+                        {p.featured ? t('recommended') : p.badge}
                       </div>
                     )}
                     <div>
                       <div className="text-[10px] font-mono text-slate-500">{p.code}</div>
-                      <div className="text-base font-black tracking-wider text-white">{p.name}</div>
+                      <div className="text-base font-black tracking-wider text-white">
+                        {p.id === 'energy_assaut' ? t('pack_assaut') : p.id === 'energy_blitz' ? t('pack_blitz') : t('pack_domination')}
+                      </div>
                       <div className="text-2xl font-black font-mono text-amber-400 mt-1">{p.price}</div>
 
                       <div className={`mt-3 p-2.5 border border-slate-800 space-y-1 font-mono text-xs ${p.featured ? 'bg-hazard-stripe' : 'bg-slate-900/70'}`}>
                         <div className="flex justify-between text-emerald-400 font-bold">
-                          <span>ENERGIE</span>
+                          <span>{t('energy_label')}</span>
                           <span>+{p.energy}</span>
                         </div>
                         <div className="flex justify-between text-cyan-400 font-bold">
-                          <span>ACIER</span>
+                          <span>{t('steel_label')}</span>
                           <span>+{p.steel}</span>
                         </div>
                         <div className="pt-1 border-t border-slate-800 flex justify-between text-slate-300 text-[11px]">
-                          <span>CAPACITE</span>
+                          <span>{t('capacity_label')}</span>
                           <span>~{p.pixels}</span>
                         </div>
                       </div>
@@ -230,7 +234,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                           : 'bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400 text-cyan-200'
                       }`}
                     >
-                      {loadingId === p.id ? 'TRAITEMENT...' : 'DEPLOYER'}
+                      {loadingId === p.id ? t('processing') : t('deploy_btn')}
                     </button>
                   </div>
                 ))}
@@ -239,7 +243,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
               {/* Quick CR -> EN conversion bar */}
               <div className="p-3.5 bg-slate-950/90 border border-slate-800 clip-chamfer-sm flex flex-col sm:flex-row items-center justify-between gap-2.5">
                 <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  CONVERSION RAPIDE CREDITS
+                  {t('quick_convert')}
                 </span>
                 <div className="flex gap-2 w-full sm:w-auto">
                   <button
@@ -274,7 +278,9 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                         </span>
                       )}
                     </div>
-                    <div className="text-sm font-black tracking-wider text-white mt-1">{p.name}</div>
+                    <div className="text-sm font-black tracking-wider text-white mt-1">
+                      {p.id === 'pack_recrue' ? t('pack_recrue_name') : p.id === 'pack_commandant' ? t('pack_commandant_name') : t('pack_empereur_name')}
+                    </div>
                     <div className="text-2xl font-black font-mono text-amber-400 mt-2">{p.amount}</div>
                     <div className="text-xs font-mono text-slate-400 mt-0.5">{p.price}</div>
                   </div>
@@ -283,7 +289,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                     disabled={loadingId !== null}
                     className="mt-4 w-full py-2.5 clip-chamfer-sm bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-black text-xs tracking-widest uppercase disabled:opacity-50"
                   >
-                    {loadingId === p.id ? 'TRAITEMENT...' : 'ACQUERIR'}
+                    {loadingId === p.id ? t('processing') : t('buy')}
                   </button>
                 </div>
               ))}
@@ -294,13 +300,13 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
             <div className="space-y-5">
               <div>
                 <div className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400 mb-2.5 flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5" /> REINITIALISATION DES COOLDOWNS
+                  <RefreshCw className="w-3.5 h-3.5" /> {t('reset_cooldowns')}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
-                    { id: 'airdrop' as const, title: 'PARACHUTAGE', cost: '50 CR', icon: <Crosshair className="w-4 h-4 text-sky-400" /> },
-                    { id: 'missile' as const, title: 'MISSILE 3x3', cost: '100 CR', icon: <ShieldAlert className="w-4 h-4 text-rose-400" /> },
-                    { id: 'all' as const, title: 'PACK COMPLET', cost: '130 CR', icon: <Zap className="w-4 h-4 text-amber-400" /> },
+                    { id: 'airdrop' as const, title: t('reset_airdrop'), cost: '50 CR', icon: <Crosshair className="w-4 h-4 text-sky-400" /> },
+                    { id: 'missile' as const, title: t('reset_missile'), cost: '100 CR', icon: <ShieldAlert className="w-4 h-4 text-rose-400" /> },
+                    { id: 'all' as const, title: t('reset_all'), cost: '130 CR', icon: <Zap className="w-4 h-4 text-amber-400" /> },
                   ].map((r) => (
                     <button
                       key={r.id}
@@ -322,7 +328,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
 
               <div className="p-4 bg-slate-950/90 border border-amber-500/40 clip-chamfer">
                 <div className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400 mb-2 flex items-center gap-1.5">
-                  <Radio className="w-3.5 h-3.5" /> TRANSMISSION RADIO MONDIALE (20 CR • 60s)
+                  <Radio className="w-3.5 h-3.5" /> {t('radio_title')}
                 </div>
                 <form onSubmit={handleBroadcast} className="flex gap-2">
                   <input
@@ -330,7 +336,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                     maxLength={120}
                     value={broadcastMsg}
                     onChange={(e) => setBroadcastMsg(e.target.value)}
-                    placeholder="DIFFUSER UN ORDRE OU UNE PROVOCATION SUR TOUS LES ECRANS..."
+                    placeholder={t('radio_placeholder')}
                     className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 text-xs font-mono text-white focus:outline-none focus:border-amber-400"
                   />
                   <button
@@ -338,12 +344,12 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
                     disabled={loadingId !== null || !broadcastMsg.trim()}
                     className="px-4 py-2 clip-chamfer-sm bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-black text-xs uppercase disabled:opacity-50"
                   >
-                    EMETTRE
+                    {t('radio_send')}
                   </button>
                 </form>
                 {broadcastMsg.trim() && (
                   <div className="mt-2.5 px-3 py-1.5 bg-amber-400/95 text-slate-950 text-[11px] font-mono font-black">
-                    APERCU // {user.username} : {broadcastMsg}
+                    {t('preview_prefix')} // {user.username} : {broadcastMsg}
                   </div>
                 )}
               </div>
@@ -352,7 +358,7 @@ export const ShopModal: React.FC<Props> = ({ user, onClose, onPurchased }) => {
 
           {error && (
             <div className="p-2.5 bg-rose-950/90 border border-rose-500/60 text-rose-200 text-xs font-mono">
-              ERREUR // {error}
+              {t('error_prefix')} // {error}
             </div>
           )}
         </div>

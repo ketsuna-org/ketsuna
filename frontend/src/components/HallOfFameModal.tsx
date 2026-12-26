@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Film, X } from 'lucide-react';
 import { api } from '../services/api';
+import { useI18n } from '../i18n';
 import type { Season } from '../types/game';
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export const HallOfFameModal: React.FC<Props> = ({ onClose }) => {
+  const { t } = useI18n();
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [exporting, setExporting] = useState(false);
 
@@ -20,7 +22,7 @@ export const HallOfFameModal: React.FC<Props> = ({ onClose }) => {
     try {
       const frames = await api.getSnapshots(seasonId);
       if (frames.length === 0) {
-        alert('Aucun snapshot disponible pour le moment (1ère capture après 60s).');
+        alert(t('no_snapshot'));
         return;
       }
       const canvas = document.createElement('canvas');
@@ -68,7 +70,7 @@ export const HallOfFameModal: React.FC<Props> = ({ onClose }) => {
       <div className="w-full max-w-md bg-tactical-grid border border-cyan-500/50 clip-chamfer p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
           <h2 className="text-sm font-black tracking-wider uppercase text-amber-300 flex items-center gap-2">
-            <Crown className="w-4 h-4 text-amber-400" /> ARCHIVES & TIMELAPSE
+            <Crown className="w-4 h-4 text-amber-400" /> {t('hof_title')}
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
         </div>
