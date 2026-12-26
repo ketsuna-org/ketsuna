@@ -39,7 +39,7 @@ impl GameEngine {
         .await?;
 
         let existing_season = match existing_season {
-            Some(s) if s.width != world_map::WORLD_WIDTH || s.height != world_map::WORLD_HEIGHT => {
+            Some(s) if !world_map::is_world_map_size(s.width, s.height) => {
                 sqlx::query("UPDATE seasons SET status = 'archived' WHERE id = ?")
                     .bind(&s.id)
                     .execute(pool)
@@ -272,10 +272,75 @@ impl GameEngine {
     }
 
     pub async fn check_and_expand(&mut self, pool: &SqlitePool) {
-        if self.grid.occupancy_ratio() > 0.70 {
+        if self.grid.occupancy_ratio() > self.grid.expansion_threshold() {
             if let Some((nw, nh)) = self.grid.next_tier() {
                 let old_w = self.grid.width;
-                self.grid.expand(nw, nh);
+                let old_h = self.grid.height;
+
+                if world_map::is_world_map_size(nw, nh) {
+                    self.grid.expand_world_map(nw, nh);
+
+                    let _ = sqlx::query(
+                        "UPDATE users SET capital_x = (capital_x * ?) / ?, capital_y = (capital_y * ?) / ? WHERE capital_x IS NOT NULL AND capital_y IS NOT NULL",
+                    )
+                    .bind(nw)
+                    .bind(old_w)
+                    .bind(nh)
+                    .bind(old_h)
+                    .execute(pool)
+                    .await;
+
+                    let _ = sqlx::query(
+                        "UPDATE strategic_nodes SET x = (x * ?) / ?, y = (y * ?) / ? WHERE season_id = ?",
+                    )
+                    .bind(nw)
+                    .bind(old_w)
+                    .bind(nh)
+                    .bind(old_h)
+                    .bind(&self.season.id)
+                    .execute(pool)
+                    .await;
+
+                    for node in &mut self.nodes {
+                        node.x = (node.x * nw) / old_w;
+                        node.y = (node.y * nh) / old_h;
+                    }
+
+                    let _ = sqlx::query(
+                        "UPDATE golden_pixels SET x = (x * ?) / ?, y = (y * ?) / ? WHERE season_id = ?",
+                    )
+                    .bind(nw)
+                    .bind(old_w)
+                    .bind(nh)
+                    .bind(old_h)
+                    .bind(&self.season.id)
+                    .execute(pool)
+                    .await;
+
+                    for army in &mut self.armies {
+                        army.x = (army.x * nw) / old_w;
+                        army.y = (army.y * nh) / old_h;
+                        if let (Some(tx), Some(ty)) = (army.target_x, army.target_y) {
+                            army.target_x = Some((tx * nw) / old_w);
+                            army.target_y = Some((ty * nh) / old_h);
+                        }
+                    }
+
+                    if let Ok(extra) =
+                        Self::spawn_nodes(pool, &self.season.id, &self.grid, 0, 0, nw, nh, 12).await
+                    {
+                        self.nodes.extend(extra);
+                    }
+                } else {
+                    self.grid.expand(nw, nh);
+                    if let Ok(extra) =
+                        Self::spawn_nodes(pool, &self.season.id, &self.grid, old_w, 0, nw, nh, 8)
+                            .await
+                    {
+                        self.nodes.extend(extra);
+                    }
+                }
+
                 self.season.width = nw;
                 self.season.height = nh;
                 let _ = sqlx::query("UPDATE seasons SET width = ?, height = ? WHERE id = ?")
@@ -285,10 +350,17 @@ impl GameEngine {
                     .execute(pool)
                     .await;
 
-                if let Ok(extra) =
-                    Self::spawn_nodes(pool, &self.season.id, &self.grid, old_w, 0, nw, nh, 8).await
-                {
-                    self.nodes.extend(extra);
+                if let Ok(blob) = self.grid.to_compressed_blob() {
+                    let _ = sqlx::query(
+                        "INSERT INTO canvas_snapshots (season_id, width, height, grid_blob, created_at) VALUES (?, ?, ?, ?, ?)",
+                    )
+                    .bind(&self.season.id)
+                    .bind(nw)
+                    .bind(nh)
+                    .bind(&blob)
+                    .bind(Utc::now().to_rfc3339())
+                    .execute(pool)
+                    .await;
                 }
 
                 let _ = self.tx.send(ServerEvent::CanvasExpanded {
@@ -300,7 +372,7 @@ impl GameEngine {
                     "canvas_expanded",
                     None,
                     None,
-                    &format!("[CARTE] Secteur agrandi a {}x{} !", nw, nh),
+                    &format!("[CARTE] Carte du Monde agrandie a {}x{} !", nw, nh),
                     false,
                 )
                 .await;

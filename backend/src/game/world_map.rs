@@ -1,6 +1,13 @@
 pub const WORLD_WIDTH: i32 = 180;
 pub const WORLD_HEIGHT: i32 = 96;
 
+pub fn is_world_map_size(width: i32, height: i32) -> bool {
+    matches!(
+        (width, height),
+        (180, 96) | (240, 128) | (300, 160) | (360, 192)
+    )
+}
+
 fn point_in_poly(u: f64, v: f64, poly: &[(f64, f64)]) -> bool {
     let mut inside = false;
     let n = poly.len();

@@ -158,7 +158,8 @@ export function App() {
         });
       } else if (ev.type === 'canvas_expanded') {
         loadInitialData().catch(() => {});
-        showToast(`🗺️ Carte agrandie à ${ev.new_width}×${ev.new_height} !`);
+        api.me().then(setUser).catch(() => {});
+        showToast(`[CARTE] Carte du Monde agrandie à ${ev.new_width}x${ev.new_height} !`);
       } else if (ev.type === 'global_banner') {
         setGlobalBanner({ username: ev.username, message: ev.message, color: ev.color });
         setTimeout(() => setGlobalBanner(null), 60_000);
