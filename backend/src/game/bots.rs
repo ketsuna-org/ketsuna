@@ -177,22 +177,28 @@ pub async fn step_bots(engine: &mut GameEngine, pool: &SqlitePool) {
                 shielded: false,
             });
 
-            // Progressive building placement for AI
+            // Progressive building placement for AI (delayed & deduplicated)
             let new_owned = owned + 1;
-            let desired_building = if new_owned == 8 {
+            let desired_building = if new_owned == 20 {
                 Some("mine")
-            } else if new_owned == 15 {
-                Some("city")
-            } else if new_owned == 18 {
-                Some("bunker")
-            } else if new_owned == 25 {
-                Some("barracks")
             } else if new_owned == 30 {
+                Some("bunker")
+            } else if new_owned == 40 {
+                Some("city")
+            } else if new_owned == 50 {
+                Some("barracks")
+            } else if new_owned == 58 {
                 Some("dca")
             } else {
                 None
             };
             if let Some(b) = desired_building {
+                let already_has = engine.grid.cells.iter().any(|c| {
+                    c.owner_id.as_deref() == Some(bot_id) && c.building.as_deref() == Some(b)
+                });
+                if already_has {
+                    continue;
+                }
                 let hp = if b == "bunker" || b == "city" { 3 } else { 2 };
                 if let Some(c) = engine.grid.get_mut(tx, ty) {
                     c.building = Some(b.to_string());
