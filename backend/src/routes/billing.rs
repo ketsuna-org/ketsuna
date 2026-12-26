@@ -39,6 +39,18 @@ fn product_details(product_type: &str) -> Option<(i64, i64, f64, &'static str)> 
     }
 }
 
+fn payment_link_url(product_type: &str) -> Option<&'static str> {
+    match product_type {
+        "pack_recrue" => Some("https://buy.stripe.com/dRm4gzbJSa1aggS4jE9sk01"),
+        "pack_commandant" => Some("https://buy.stripe.com/00w5kD01a2yId4G9DY9sk02"),
+        "pack_empereur" => Some("https://buy.stripe.com/bJe28r5lu3CM9Su7vQ9sk03"),
+        "energy_assaut" => Some("https://buy.stripe.com/3cIcN529ia1a1lY4jE9sk04"),
+        "energy_blitz" => Some("https://buy.stripe.com/8x2cN5cNW4GQ7KmaI29sk05"),
+        "energy_domination" => Some("https://buy.stripe.com/5kQfZh8xGgpyd4G3fA9sk06"),
+        _ => None,
+    }
+}
+
 pub async fn create_checkout(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -56,14 +68,8 @@ pub async fn create_checkout(
     let tx_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
 
-    // If no Stripe key configured, require explicit ALLOW_SIMULATED_PAYMENTS=true
-    if state.config.stripe_secret_key.is_empty() {
-        if !state.config.allow_simulated_payments {
-            return Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Paiements Stripe non configurés".to_string(),
-            ));
-        }
+    // Local dev simulation when explicitly enabled
+    if state.config.allow_simulated_payments && state.config.stripe_secret_key.is_empty() {
         let session_id = format!("sim_{}", Uuid::new_v4());
         sqlx::query(
             "INSERT INTO transactions (id, user_id, stripe_session_id, product_type, amount_cents, currency, status, created_at) VALUES (?, ?, ?, ?, ?, 'usd', 'pending', ?)",
@@ -84,6 +90,33 @@ pub async fn create_checkout(
             checkout_url: format!("{}/?checkout=success&sim=1", state.config.public_url),
             simulated: true,
         }));
+    }
+
+    // Stripe Payment Links (supports Card, Stripe Link, Apple Pay, Google Pay automatically)
+    if let Some(base_link) = payment_link_url(&payload.product_type) {
+        let mut url = reqwest::Url::parse(base_link)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("client_reference_id", &user.id);
+            if let Some(ref email) = user.email {
+                if !email.is_empty() {
+                    pairs.append_pair("prefilled_email", email);
+                }
+            }
+        }
+        return Ok(Json(CheckoutResponse {
+            checkout_url: url.to_string(),
+            simulated: false,
+        }));
+    }
+
+    // Fallback: if no Stripe key configured and no Payment Link matched
+    if state.config.stripe_secret_key.is_empty() {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Paiements Stripe non configurés".to_string(),
+        ));
     }
 
     // Real Stripe Checkout Session via REST API
@@ -181,7 +214,48 @@ pub async fn stripe_webhook(
         .map_err(|_| (StatusCode::BAD_REQUEST, "JSON invalide".to_string()))?;
 
     if event["type"].as_str() == Some("checkout.session.completed") {
-        if let Some(session_id) = event["data"]["object"]["id"].as_str() {
+        let session = &event["data"]["object"];
+        if let Some(session_id) = session["id"].as_str() {
+            let exists: Option<(String,)> = sqlx::query_as(
+                "SELECT id FROM transactions WHERE stripe_session_id = ?",
+            )
+            .bind(session_id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+            if exists.is_none() {
+                let user_id = session["client_reference_id"]
+                    .as_str()
+                    .or_else(|| session["metadata"]["user_id"].as_str());
+                let product_type = session["metadata"]["product_type"].as_str();
+
+                if let (Some(uid), Some(pt)) = (user_id, product_type) {
+                    if let Some((default_cents, _, _, _)) = product_details(pt) {
+                        let amount_cents = session["amount_total"]
+                            .as_i64()
+                            .unwrap_or(default_cents);
+                        let currency = session["currency"].as_str().unwrap_or("usd");
+                        let tx_id = Uuid::new_v4().to_string();
+                        let now = Utc::now().to_rfc3339();
+
+                        sqlx::query(
+                            "INSERT OR IGNORE INTO transactions (id, user_id, stripe_session_id, product_type, amount_cents, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
+                        )
+                        .bind(&tx_id)
+                        .bind(uid)
+                        .bind(session_id)
+                        .bind(pt)
+                        .bind(amount_cents)
+                        .bind(currency)
+                        .bind(&now)
+                        .execute(&state.pool)
+                        .await
+                        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+                    }
+                }
+            }
+
             fulfill_transaction(&state, session_id).await?;
         }
     }
@@ -259,7 +333,7 @@ async fn fulfill_transaction(state: &AppState, session_id: &str) -> Result<(), (
                 "vip_purchase",
                 Some(&user_id),
                 None,
-                &format!("💎 {} a débloqué {} !", user.username, product_type),
+                &format!("[BOUTIQUE] {} a débloqué {} !", user.username, product_type),
                 true,
             )
             .await;
