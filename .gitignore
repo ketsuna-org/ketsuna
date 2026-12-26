@@ -1,25 +1,10 @@
-node_modules
-
-# Output
-.output
-.vercel
-.netlify
-.wrangler
-/.svelte-kit
-/build
-
-# OS
 .DS_Store
-Thumbs.db
-
-# Env
 .env
-.env.*
-!.env.example
-!.env.test
-
-# Vite
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
-.devenv*
-.direnv
+*.db
+*.db-wal
+*.db-shm
+backend/target/
+frontend/node_modules/
+frontend/dist/
+.devenv/
+.direnv/

@@ -1,0 +1,32 @@
+services:
+  ketsuna:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      STATIC_DIR: /app/public
+      DATABASE_URL: ${DATABASE_URL:-sqlite:/data/ketsuna.db?mode=rwc}
+      JWT_SECRET: ${JWT_SECRET:-ketsuna-dev-secret-change-me-in-production}
+      DEV_BYPASS_TURNSTILE: ${DEV_BYPASS_TURNSTILE:-true}
+      ALLOW_SIMULATED_PAYMENTS: ${ALLOW_SIMULATED_PAYMENTS:-true}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      MONEYMAKER_METRICS_TOKEN: ${MONEYMAKER_METRICS_TOKEN:-ketsuna-metrics-dev-token}
+      SEASON_DURATION_DAYS: ${SEASON_DURATION_DAYS:-14}
+    volumes:
+      - ketsuna_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  ketsuna_data:

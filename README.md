@@ -1,68 +1,45 @@
-# Ketsuna Organisation
+# Ketsuna (`ketsuna.com`) — V1
 
-Welcome to the official home of the Ketsuna Team.
+Micro-wargame territorial en temps réel sur navigateur (mobile-first), inspiré de **Pixel War** et **Call of War**.
 
-We are a development group dedicated to building powerful, user-friendly tools for communities.
-Our primary focus right now is our flagship application: Bot-Creator.
+## Démarrage rapide (Docker Compose)
 
-## Our Projects
+Aucune configuration préalable requise :
 
-### Bot-Creator (Active)
-
-Bot-Creator is our main project and current priority.
-It is a comprehensive, feature-rich platform designed to help users build, customize, and host Discord bots effortlessly.
-
-- Visual Builder: Create complex commands, actions, and workflows without writing complex code.
-- Cross-Platform: Built with Flutter/Dart for mobile, web, and desktop.
-- Feature Packed: Manage roles, webhooks, UI components, and moderation from one intuitive interface.
-
-### Ketsuna (Incubating)
-
-Our namesake project, Ketsuna, is currently in planning and incubation.
-It does not have a public purpose yet, but exciting ideas are in progress behind the scenes.
-
-## What You Will Find Here
-
-- Core source code for the Bot-Creator app and its runners.
-- Shared libraries and APIs across our ecosystem.
-- Community discussions and issue trackers.
-
-## Getting Involved
-
-- Report Bugs: Open an issue in the relevant repository.
-- Suggest Features: Start a discussion with your idea.
-- Contribute Code: Pull requests are welcome. Read CONTRIBUTING.md (when available) before starting.
-
-## Connect With Us
-
-- Bot-Creator Website: https://bot-creator.fr
-- Ketsuna Website: https://ketsuna.com
-- Discord Community: https://discord.gg/gyEGNBUZdA
-
-"Empowering communities with better tools." - The Ketsuna Team
-
-## Local Development
-
-Install dependencies:
-
-```sh
-npm install
+```bash
+docker compose up -d
 ```
 
-Start development server:
+L'application est immédiatement accessible sur **http://localhost:8080** (configurable via `APP_PORT`).
+En mode par défaut :
+- **Turnstile** est bypassé (`DEV_BYPASS_TURNSTILE=true`).
+- **Stripe** fonctionne en mode simulateur local si `STRIPE_SECRET_KEY` est vide.
+- **Rewarded Ads** bascule automatiquement sur la Carte Sponsor 10s si AppLixir/H5 ne sont pas configurés.
 
-```sh
+Pour personnaliser en production, copiez `.env.example` vers `.env`.
+
+## Développement local
+
+### Backend (Rust / Axum)
+```bash
+cd backend
+cargo run
+```
+Écoute sur `http://127.0.0.1:8080`.
+
+### Frontend (React / Vite / TypeScript)
+```bash
+cd frontend
+npm install
 npm run dev
 ```
+Écoute sur `http://localhost:5173` avec proxy automatique `/api` et `/ws` vers `127.0.0.1:8080`.
 
-Run checks:
-
-```sh
-npm run check
+## Tests
+```bash
+cd backend && cargo test
+cd frontend && npm run build
 ```
 
-Build for production:
-
-```sh
-npm run build
-```
+## Endpoint MoneyMaker
+`GET /api/internal/metrics` avec header `Authorization: Bearer <MONEYMAKER_METRICS_TOKEN>`.
