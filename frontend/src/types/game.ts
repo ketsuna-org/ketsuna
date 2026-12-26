@@ -50,11 +50,19 @@ export interface Cell {
   is_water?: boolean;
 }
 
+export interface SeaLane {
+  name: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface Army {
   id: string;
   owner_id: string;
   color: string;
-  unit_type: 'infantry' | 'tank' | 'artillery' | string;
+  unit_type: 'infantry' | 'tank' | 'artillery' | 'frigate' | 'transport' | 'battleship' | string;
   x: number;
   y: number;
   target_x?: number | null;

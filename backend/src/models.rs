@@ -98,6 +98,15 @@ pub struct BossInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeaLane {
+    pub name: String,
+    pub x1: i32,
+    pub y1: i32,
+    pub x2: i32,
+    pub y2: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Army {
     pub id: String,
     pub owner_id: String,

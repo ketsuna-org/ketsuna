@@ -8,6 +8,7 @@ import type {
   Cell,
   GoldenPixel,
   OwnerMeta,
+  SeaLane,
   ServerEvent,
   StrategicNode,
   ToolType,
@@ -33,6 +34,7 @@ export function App() {
   const [cells, setCells] = useState<Cell[]>([]);
   const [nodes, setNodes] = useState<StrategicNode[]>([]);
   const [armies, setArmies] = useState<Army[]>([]);
+  const [seaLanes, setSeaLanes] = useState<SeaLane[]>([]);
   const [selectedCell, setSelectedCell] = useState<{ x: number; y: number } | null>(null);
   const [selectedArmyId, setSelectedArmyId] = useState<string | null>(null);
   const [goldenPixels, setGoldenPixels] = useState<GoldenPixel[]>([]);
@@ -65,6 +67,7 @@ export function App() {
     setGoldenPixels(canvasData.golden_pixels);
     setOwners(canvasData.owners ?? {});
     setBoss(canvasData.boss);
+    setSeaLanes(canvasData.sea_lanes ?? []);
     setWarLogs(logs);
   };
 
@@ -263,6 +266,7 @@ export function App() {
         owners={owners}
         fxWaves={fxWaves}
         boss={boss}
+        seaLanes={seaLanes}
         activeTool={activeTool}
         paintMode={paintMode}
         selectedArmyId={selectedArmyId}

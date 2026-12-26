@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Crosshair } from 'lucide-react';
-import type { Army, BossInfo, Cell, GoldenPixel, OwnerMeta, StrategicNode, ToolType } from '../types/game';
+import type { Army, BossInfo, Cell, GoldenPixel, OwnerMeta, SeaLane, StrategicNode, ToolType } from '../types/game';
 
 export interface FxWave {
   id: number;
@@ -22,6 +22,7 @@ interface Props {
   owners: Record<string, OwnerMeta>;
   fxWaves: FxWave[];
   boss?: BossInfo | null;
+  seaLanes?: SeaLane[];
   activeTool: ToolType;
   paintMode: boolean;
   selectedArmyId?: string | null;
@@ -41,6 +42,7 @@ export const GameCanvas: React.FC<Props> = ({
   owners,
   fxWaves,
   boss,
+  seaLanes = [],
   activeTool,
   paintMode,
   selectedArmyId,
@@ -310,6 +312,51 @@ export const GameCanvas: React.FC<Props> = ({
     }
 
     // Strategic Nodes (Cities & Mines)
+    // Sea Lanes (dashed glowing cyan maritime corridors)
+    if (seaLanes.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.lineWidth = Math.max(0.12, 1.4 / cam.zoom);
+      ctx.setLineDash([0.8, 0.6]);
+      for (const lane of seaLanes) {
+        const sx = lane.x1 + 0.5;
+        const sy = lane.y1 + 0.5;
+        const ex = lane.x2 + 0.5;
+        const ey = lane.y2 + 0.5;
+        if (Math.abs(ex - sx) > width * 0.6) {
+          const leftX = Math.min(sx, ex);
+          const rightX = Math.max(sx, ex);
+          const leftY = sx < ex ? sy : ey;
+          const rightY = sx < ex ? ey : sy;
+          ctx.beginPath();
+          ctx.moveTo(leftX, leftY);
+          ctx.lineTo(0, leftY);
+          ctx.moveTo(rightX, rightY);
+          ctx.lineTo(width, rightY);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.85)';
+      for (const lane of seaLanes) {
+        for (const [lx, ly] of [[lane.x1, lane.y1], [lane.x2, lane.y2]]) {
+          ctx.beginPath();
+          ctx.moveTo(lx + 0.5, ly + 0.15);
+          ctx.lineTo(lx + 0.85, ly + 0.5);
+          ctx.lineTo(lx + 0.5, ly + 0.85);
+          ctx.lineTo(lx + 0.15, ly + 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const node of nodes) {
       ctx.fillStyle = node.node_type === 'city' ? '#38bdf8' : '#f59e0b';
       ctx.fillRect(node.x + 0.15, node.y + 0.15, 0.7, 0.7);
@@ -420,6 +467,17 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.lineTo(x + 0.22, y + 0.45);
         ctx.closePath();
         ctx.fill();
+      } else if (c.building === 'port') {
+        drawBadge('#38bdf8');
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 0.09;
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, y + 0.22);
+        ctx.lineTo(x + 0.5, y + 0.78);
+        ctx.moveTo(x + 0.3, y + 0.38);
+        ctx.lineTo(x + 0.7, y + 0.38);
+        ctx.arc(x + 0.5, y + 0.56, 0.22, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
       } else if (c.building === 'dca') {
         const rad = (c.building_level ?? 1) === 1 ? 3 : (c.building_level ?? 1) === 2 ? 4 : 6;
         ctx.save();
@@ -541,28 +599,58 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.strokeRect(army.target_x + 0.15, army.target_y + 0.15, 0.7, 0.7);
       }
 
-      // High-contrast dark halo so army is always visible on its own territory
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.95)';
-      ctx.beginPath();
-      ctx.arc(army.x + 0.5, army.y + 0.5, 0.46, 0, Math.PI * 2);
-      ctx.fill();
+      const isNavalUnit = army.unit_type === 'frigate' || army.unit_type === 'transport' || army.unit_type === 'battleship';
+      if (isNavalUnit) {
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.95)';
+        ctx.beginPath();
+        ctx.moveTo(army.x + 0.5, army.y + 0.02);
+        ctx.lineTo(army.x + 0.98, army.y + 0.5);
+        ctx.lineTo(army.x + 0.5, army.y + 0.98);
+        ctx.lineTo(army.x + 0.02, army.y + 0.5);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.fillStyle = army.color;
-      ctx.beginPath();
-      ctx.arc(army.x + 0.5, army.y + 0.5, 0.34, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = army.color;
+        ctx.beginPath();
+        ctx.moveTo(army.x + 0.5, army.y + 0.14);
+        ctx.lineTo(army.x + 0.86, army.y + 0.5);
+        ctx.lineTo(army.x + 0.5, army.y + 0.86);
+        ctx.lineTo(army.x + 0.14, army.y + 0.5);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = army.id === selectedArmyId ? '#22d3ee' : '#ffffff';
-      ctx.lineWidth = Math.max(0.12, 1.8 / cam.zoom);
-      ctx.stroke();
+        ctx.strokeStyle = army.id === selectedArmyId ? '#ffffff' : '#22d3ee';
+        ctx.lineWidth = Math.max(0.12, 1.8 / cam.zoom);
+        ctx.stroke();
 
-      // Unit letter (I / T / A)
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${Math.max(0.32, 4 / cam.zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const letter = army.unit_type === 'tank' ? 'T' : army.unit_type === 'artillery' ? 'A' : 'I';
-      ctx.fillText(letter, army.x + 0.5, army.y + 0.52);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(0.32, 4 / cam.zoom)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const navalLetter = army.unit_type === 'battleship' ? 'C' : army.unit_type === 'transport' ? 'D' : 'F';
+        ctx.fillText(navalLetter, army.x + 0.5, army.y + 0.52);
+      } else {
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.95)';
+        ctx.beginPath();
+        ctx.arc(army.x + 0.5, army.y + 0.5, 0.46, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = army.color;
+        ctx.beginPath();
+        ctx.arc(army.x + 0.5, army.y + 0.5, 0.34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = army.id === selectedArmyId ? '#22d3ee' : '#ffffff';
+        ctx.lineWidth = Math.max(0.12, 1.8 / cam.zoom);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(0.32, 4 / cam.zoom)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const letter = army.unit_type === 'tank' ? 'T' : army.unit_type === 'artillery' ? 'A' : 'I';
+        ctx.fillText(letter, army.x + 0.5, army.y + 0.52);
+      }
 
       // Mini HP bar
       const hpRatio = Math.max(0, army.hp / army.max_hp);
@@ -707,7 +795,7 @@ export const GameCanvas: React.FC<Props> = ({
         mctx.strokeRect(vx, vy, vw, vh);
       }
     }
-  }, [cam, cells, nodes, armies, selectedArmyId, width, height, userId, activeTool, hoverCell, owners, fxWaves, tick]);
+  }, [cam, cells, nodes, armies, seaLanes, selectedArmyId, width, height, userId, activeTool, hoverCell, owners, fxWaves, tick]);
 
   // Native non-passive wheel & gesture listeners to block browser page zoom
   useEffect(() => {

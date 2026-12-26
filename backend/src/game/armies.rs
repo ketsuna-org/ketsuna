@@ -7,6 +7,10 @@ use crate::{
     models::{Army, ServerEvent, User},
 };
 
+pub fn is_naval(unit_type: &str) -> bool {
+    matches!(unit_type, "frigate" | "transport" | "battleship")
+}
+
 pub async fn recruit_army(
     engine: &mut GameEngine,
     pool: &SqlitePool,
@@ -23,19 +27,33 @@ pub async fn recruit_army(
     if cell.owner_id.as_deref() != Some(user_id) {
         return Err("Cette case ne vous appartient pas".to_string());
     }
-    if cell.building.as_deref() != Some("barracks") {
-        return Err("Vous devez recruter depuis une Caserne".to_string());
+    let naval = is_naval(unit_type);
+    let expected_building = if naval { "port" } else { "barracks" };
+    if cell.building.as_deref() != Some(expected_building) {
+        return Err(if naval {
+            "Vous devez recruter une flotte depuis un Chantier Naval".to_string()
+        } else {
+            "Vous devez recruter depuis une Caserne".to_string()
+        });
     }
 
     let (req_lv, e_cost, s_cost, c_cost, hp, atk, interval_ms) = match unit_type {
         "infantry" => (1, 10.0, 20.0, 10_i64, 25, 10, 1500_i64),
         "tank" => (2, 20.0, 50.0, 25_i64, 60, 25, 2000_i64),
         "artillery" => (3, 25.0, 80.0, 40_i64, 35, 45, 2800_i64),
+        "frigate" => (1, 15.0, 25.0, 15_i64, 40, 18, 1200_i64),
+        "transport" => (1, 20.0, 35.0, 20_i64, 55, 20, 1600_i64),
+        "battleship" => (2, 30.0, 70.0, 35_i64, 95, 35, 2000_i64),
         _ => return Err("Type d'unité inconnu".to_string()),
     };
 
     if !instant_coins && cell.building_level < req_lv {
-        return Err(format!("Caserne Niv. {} requise pour {}", req_lv, unit_type));
+        return Err(format!(
+            "{} Niv. {} requis pour {}",
+            if naval { "Chantier Naval" } else { "Caserne" },
+            req_lv,
+            unit_type
+        ));
     }
 
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
@@ -70,13 +88,25 @@ pub async fn recruit_army(
         .await
         .map_err(|e| e.to_string())?;
 
+    let mut spawn_x = x;
+    let mut spawn_y = y;
+    if naval {
+        for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
+            if engine.grid.get(x + dx, y + dy).map(|c| c.is_water).unwrap_or(false) {
+                spawn_x = x + dx;
+                spawn_y = y + dy;
+                break;
+            }
+        }
+    }
+
     let army = Army {
         id: Uuid::new_v4().to_string(),
         owner_id: user_id.to_string(),
         color: user.color_hex.clone(),
         unit_type: unit_type.to_string(),
-        x,
-        y,
+        x: spawn_x,
+        y: spawn_y,
         target_x: None,
         target_y: None,
         hp,
@@ -113,14 +143,21 @@ pub async fn move_army(
     if !engine.grid.in_bounds(target_x, target_y) {
         return Err("Destination hors de la carte".to_string());
     }
-    if engine.grid.get(target_x, target_y).map(|c| c.is_water).unwrap_or(true) {
-        return Err("Zone maritime infranchissable".to_string());
-    }
     let Some(army) = engine.armies.iter_mut().find(|a| a.id == army_id) else {
         return Err("Armée introuvable".to_string());
     };
     if army.owner_id != user_id {
         return Err("Cette armée ne vous appartient pas".to_string());
+    }
+    let target_is_water = engine.grid.get(target_x, target_y).map(|c| c.is_water).unwrap_or(true);
+    if is_naval(&army.unit_type) {
+        let can_target_coast = matches!(army.unit_type.as_str(), "transport" | "battleship")
+            && engine.grid.is_coastal(target_x, target_y);
+        if !target_is_water && !can_target_coast {
+            return Err("Unité navale : ciblez l'océan ou une côte".to_string());
+        }
+    } else if target_is_water {
+        return Err("Zone maritime infranchissable".to_string());
     }
     army.target_x = Some(target_x);
     army.target_y = Some(target_y);
@@ -177,23 +214,56 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
             continue;
         }
 
+        let naval = is_naval(&army.unit_type);
         let dx = (tx - army.x).signum();
         let dy = (ty - army.y).signum();
         let mut nx = if dx != 0 { army.x + dx } else { army.x };
         let mut ny = if dx != 0 { army.y } else { army.y + dy };
-        if engine.grid.get(nx, ny).map(|c| c.is_water).unwrap_or(true) {
-            let alt_x = army.x;
-            let alt_y = if dy != 0 { army.y + dy } else { army.y };
-            if !engine.grid.get(alt_x, alt_y).map(|c| c.is_water).unwrap_or(true) {
-                nx = alt_x;
-                ny = alt_y;
-            } else {
-                engine.armies[i].target_x = None;
-                engine.armies[i].target_y = None;
-                let _ = engine.tx.send(ServerEvent::ArmyDelta {
-                    army: engine.armies[i].clone(),
-                });
-                continue;
+
+        if !naval {
+            // Check Sea Lane crossing if standing on a Sea Lane endpoint
+            let cur_dist = (tx - army.x).abs() + (ty - army.y).abs();
+            for (px, py) in super::world_map::sea_lane_partners(&engine.grid, army.x, army.y) {
+                let p_dist = (tx - px).abs() + (ty - py).abs();
+                if p_dist < cur_dist {
+                    nx = px;
+                    ny = py;
+                    break;
+                }
+            }
+            if engine.grid.get(nx, ny).map(|c| c.is_water).unwrap_or(true) {
+                let alt_x = army.x;
+                let alt_y = if dy != 0 { army.y + dy } else { army.y };
+                if !engine.grid.get(alt_x, alt_y).map(|c| c.is_water).unwrap_or(true) {
+                    nx = alt_x;
+                    ny = alt_y;
+                } else {
+                    engine.armies[i].target_x = None;
+                    engine.armies[i].target_y = None;
+                    let _ = engine.tx.send(ServerEvent::ArmyDelta {
+                        army: engine.armies[i].clone(),
+                    });
+                    continue;
+                }
+            }
+        } else {
+            let next_is_water = engine.grid.get(nx, ny).map(|c| c.is_water).unwrap_or(false);
+            let is_final_coast = nx == tx && ny == ty && engine.grid.is_coastal(nx, ny);
+            if !next_is_water && !is_final_coast {
+                let alt_x = army.x;
+                let alt_y = if dy != 0 { army.y + dy } else { army.y };
+                let alt_water = engine.grid.get(alt_x, alt_y).map(|c| c.is_water).unwrap_or(false);
+                if alt_water || (alt_x == tx && alt_y == ty && engine.grid.is_coastal(alt_x, alt_y)) {
+                    nx = alt_x;
+                    ny = alt_y;
+                } else {
+                    engine.armies[i].target_x = None;
+                    engine.armies[i].target_y = None;
+                    let _ = engine.tx.send(ServerEvent::ArmyDelta {
+                        army: engine.armies[i].clone(),
+                    });
+                    continue;
+                }
             }
         }
 
@@ -241,6 +311,22 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
 
         // Capture cell if not owned by army.owner_id
         if let Some(cell) = engine.grid.get(nx, ny).cloned() {
+            if naval && cell.is_water {
+                let _ = engine.tx.send(ServerEvent::ArmyDelta {
+                    army: engine.armies[i].clone(),
+                });
+                continue;
+            }
+            if naval && army.unit_type == "frigate" {
+                engine.armies[i].x = army.x;
+                engine.armies[i].y = army.y;
+                engine.armies[i].target_x = None;
+                engine.armies[i].target_y = None;
+                let _ = engine.tx.send(ServerEvent::ArmyDelta {
+                    army: engine.armies[i].clone(),
+                });
+                continue;
+            }
             if cell.owner_id.as_deref() != Some(&army.owner_id) {
                 let shielded = cell
                     .shielded_until
@@ -264,7 +350,11 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
 
                     // If target has multiple HP (Bunker/Fortress), damage it first
                     if cell.hp > 1 {
-                        let dmg = (army.atk / 10).max(1) as u8;
+                        let dmg = if naval && army.unit_type == "battleship" {
+                            3
+                        } else {
+                            (army.atk / 10).max(1) as u8
+                        };
                         let new_hp = cell.hp.saturating_sub(dmg);
                         if new_hp > 0 {
                             if let Some(c) = engine.grid.get_mut(nx, ny) {
@@ -286,7 +376,24 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
                             // Stay in front of fortification
                             engine.armies[i].x = army.x;
                             engine.armies[i].y = army.y;
-                            if engine.armies[i].hp <= 0 {
+                            if naval && army.unit_type == "battleship" {
+                        // Battleship bombards from sea and stays on water
+                        engine.armies[i].x = army.x;
+                        engine.armies[i].y = army.y;
+                        engine.armies[i].target_x = None;
+                        engine.armies[i].target_y = None;
+                    } else if naval && army.unit_type == "transport" {
+                        // Amphibious landing: transport converts to infantry on the beach
+                        engine.armies[i].unit_type = "infantry".to_string();
+                        engine.armies[i].hp = 25;
+                        engine.armies[i].max_hp = 25;
+                        engine.armies[i].atk = 10;
+                        engine.armies[i].move_interval_ms = 1500;
+                        engine.armies[i].target_x = None;
+                        engine.armies[i].target_y = None;
+                    }
+
+                    if engine.armies[i].hp <= 0 {
                                 removed_ids.push(army.id.clone());
                                 let _ = engine.tx.send(ServerEvent::ArmyRemoved {
                                     army_id: army.id.clone(),
@@ -344,6 +451,23 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
                                 .await;
                             }
                         }
+                    }
+
+                    if naval && army.unit_type == "battleship" {
+                        // Battleship bombards from sea and stays on water
+                        engine.armies[i].x = army.x;
+                        engine.armies[i].y = army.y;
+                        engine.armies[i].target_x = None;
+                        engine.armies[i].target_y = None;
+                    } else if naval && army.unit_type == "transport" {
+                        // Amphibious landing: transport converts to infantry on the beach
+                        engine.armies[i].unit_type = "infantry".to_string();
+                        engine.armies[i].hp = 25;
+                        engine.armies[i].max_hp = 25;
+                        engine.armies[i].atk = 10;
+                        engine.armies[i].move_interval_ms = 1500;
+                        engine.armies[i].target_x = None;
+                        engine.armies[i].target_y = None;
                     }
 
                     if engine.armies[i].hp <= 0 {

@@ -1,3 +1,5 @@
+use crate::{game::grid::Grid, models::SeaLane};
+
 pub const WORLD_WIDTH: i32 = 180;
 pub const WORLD_HEIGHT: i32 = 96;
 
@@ -206,6 +208,73 @@ pub fn is_land(x: i32, y: i32, width: i32, height: i32) -> bool {
     CONTINENTS.iter().any(|poly| point_in_poly(u, v, poly))
 }
 
+const SEA_LANE_DEFS: &[(&str, (f64, f64), (f64, f64))] = &[
+    ("Atlantique Nord", (0.27, 0.31), (0.45, 0.31)),
+    ("Atlantique Sud", (0.34, 0.64), (0.43, 0.52)),
+    ("Route Polaire Ouest", (0.28, 0.17), (0.35, 0.16)),
+    ("Route Polaire Est", (0.39, 0.16), (0.48, 0.19)),
+    ("Manche", (0.45, 0.26), (0.47, 0.28)),
+    ("Gibraltar", (0.45, 0.38), (0.45, 0.42)),
+    ("Bering", (0.91, 0.17), (0.07, 0.18)),
+    ("Mer du Japon", (0.84, 0.34), (0.87, 0.33)),
+    ("Detroit de Malacca", (0.77, 0.55), (0.78, 0.60)),
+    ("Mer de Timor", (0.82, 0.62), (0.83, 0.69)),
+    ("Mer de Tasman", (0.89, 0.80), (0.94, 0.84)),
+    ("Mozambique", (0.57, 0.74), (0.60, 0.75)),
+];
+
+fn nearest_land(grid: &Grid, u: f64, v: f64) -> Option<(i32, i32)> {
+    let cx = (u * grid.width as f64).floor() as i32;
+    let cy = (v * grid.height as f64).floor() as i32;
+    for r in 0..=6_i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let x = cx + dx;
+                let y = cy + dy;
+                if let Some(c) = grid.get(x, y) {
+                    if !c.is_water {
+                        return Some((x, y));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn compute_sea_lanes(grid: &Grid) -> Vec<SeaLane> {
+    if !is_world_map_size(grid.width, grid.height) {
+        return Vec::new();
+    }
+    let mut lanes = Vec::with_capacity(SEA_LANE_DEFS.len());
+    for (name, (u1, v1), (u2, v2)) in SEA_LANE_DEFS {
+        if let (Some((x1, y1)), Some((x2, y2))) =
+            (nearest_land(grid, *u1, *v1), nearest_land(grid, *u2, *v2))
+        {
+            lanes.push(SeaLane {
+                name: (*name).to_string(),
+                x1,
+                y1,
+                x2,
+                y2,
+            });
+        }
+    }
+    lanes
+}
+
+pub fn sea_lane_partners(grid: &Grid, x: i32, y: i32) -> Vec<(i32, i32)> {
+    let mut out = Vec::new();
+    for lane in compute_sea_lanes(grid) {
+        if lane.x1 == x && lane.y1 == y {
+            out.push((lane.x2, lane.y2));
+        } else if lane.x2 == x && lane.y2 == y {
+            out.push((lane.x1, lane.y1));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,5 +308,19 @@ mod tests {
         // Oceans are water
         assert!(!is_land(68, 42, WORLD_WIDTH, WORLD_HEIGHT)); // Mid-Atlantic
         assert!(!is_land(10, 65, WORLD_WIDTH, WORLD_HEIGHT)); // South Pacific
+    }
+
+    #[test]
+    fn world_map_sea_lanes_resolve_and_connect() {
+        let mut grid = Grid::new_world_map();
+        let lanes = compute_sea_lanes(&grid);
+        assert_eq!(lanes.len(), 12);
+        for lane in &lanes {
+            assert!(!grid.get(lane.x1, lane.y1).unwrap().is_water);
+            assert!(!grid.get(lane.x2, lane.y2).unwrap().is_water);
+        }
+        let first = &lanes[0];
+        grid.get_mut(first.x1, first.y1).unwrap().owner_id = Some("u1".to_string());
+        assert!(grid.has_adjacent_owned(first.x2, first.y2, "u1"));
     }
 }

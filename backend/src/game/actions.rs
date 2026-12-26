@@ -355,8 +355,13 @@ pub async fn build_structure(
         "bunker" => (15.0, 20.0, 3_u8, 10_usize),
         "fortress" => (30.0, 60.0, 6_u8, 4_usize),
         "dca" => (20.0, 50.0, 2_u8, 5_usize),
+        "port" => (20.0, 45.0, 3_u8, 4_usize),
         _ => return Err("Bâtiment inconnu".to_string()),
     };
+
+    if building == "port" && !engine.grid.is_coastal(x, y) {
+        return Err("Un Chantier Naval doit être construit sur une case côtière".to_string());
+    }
 
     let cell = engine.grid.get(x, y).cloned().unwrap();
     if cell.is_water {

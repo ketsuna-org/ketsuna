@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, Factory, Pickaxe, Shield, ShieldAlert, Radio, ArrowUpCircle, ShieldCheck, Swords, X, Zap } from 'lucide-react';
+import { Building2, Factory, Pickaxe, Shield, ShieldAlert, Radio, Anchor, ArrowUpCircle, ShieldCheck, Swords, X, Zap } from 'lucide-react';
 import type { Army, Cell } from '../types/game';
 
 interface Props {
@@ -24,6 +24,7 @@ const BUILDINGS = [
   { id: 'bunker', name: 'Bunker', cost: '15 EN 20 AC', icon: <Shield className="w-3.5 h-3.5 text-slate-200" /> },
   { id: 'fortress', name: 'Forteresse', cost: '30 EN 60 AC', icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-400" /> },
   { id: 'dca', name: 'DCA', cost: '20 EN 50 AC', icon: <Radio className="w-3.5 h-3.5 text-sky-400" /> },
+  { id: 'port', name: 'Chantier Naval', cost: '20 EN 45 AC', icon: <Anchor className="w-3.5 h-3.5 text-cyan-400" /> },
 ];
 
 export const TacticalPanel: React.FC<Props> = ({
@@ -122,6 +123,36 @@ export const TacticalPanel: React.FC<Props> = ({
             >
               <ShieldCheck className="w-3.5 h-3.5" /> Bouclier 2h (25 CR)
             </button>
+          )}
+
+          {cell.building === 'port' && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-800">
+              <p className="text-[11px] font-bold uppercase text-cyan-400">Recruter Flotte</p>
+              <div className="flex gap-1">
+                <button onClick={() => onRecruit('frigate', false)} className="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">
+                  Frégate (15 EN 25 AC)
+                </button>
+                <button onClick={() => onRecruit('frigate', true)} className="px-2 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 font-bold">
+                  15 CR
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => onRecruit('transport', false)} className="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">
+                  Assaut Amphibie (20 EN 35 AC)
+                </button>
+                <button onClick={() => onRecruit('transport', true)} className="px-2 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 font-bold">
+                  20 CR
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => onRecruit('battleship', false)} className="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">
+                  Cuirassé (Niv.2)
+                </button>
+                <button onClick={() => onRecruit('battleship', true)} className="px-2 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 font-bold">
+                  35 CR
+                </button>
+              </div>
+            </div>
           )}
 
           {cell.building === 'barracks' && (

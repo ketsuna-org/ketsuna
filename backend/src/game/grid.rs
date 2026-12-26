@@ -256,10 +256,31 @@ impl Grid {
         self.cells = new_cells;
     }
 
+    pub fn is_coastal(&self, x: i32, y: i32) -> bool {
+        let Some(cell) = self.get(x, y) else {
+            return false;
+        };
+        if cell.is_water {
+            return false;
+        }
+        [(0, -1), (0, 1), (-1, 0), (1, 0)].iter().any(|(dx, dy)| {
+            self.get(x + dx, y + dy)
+                .map(|n| n.is_water)
+                .unwrap_or(false)
+        })
+    }
+
     pub fn has_adjacent_owned(&self, x: i32, y: i32, user_id: &str) -> bool {
         let dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)];
         for (dx, dy) in dirs {
             if let Some(cell) = self.get(x + dx, y + dy) {
+                if cell.owner_id.as_deref() == Some(user_id) {
+                    return true;
+                }
+            }
+        }
+        for (px, py) in super::world_map::sea_lane_partners(self, x, y) {
+            if let Some(cell) = self.get(px, py) {
                 if cell.owner_id.as_deref() == Some(user_id) {
                     return true;
                 }

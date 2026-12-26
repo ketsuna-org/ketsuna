@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use crate::{
     game::grid::{Cell, Grid},
-    models::{Army, BossInfo, GoldenPixel, Season, StrategicNode},
+    models::{Army, BossInfo, GoldenPixel, SeaLane, Season, StrategicNode},
     AppState,
 };
 
@@ -35,6 +35,7 @@ pub struct CanvasPayload {
     pub golden_pixels: Vec<GoldenPixel>,
     pub boss: Option<BossInfo>,
     pub owners: HashMap<String, OwnerMeta>,
+    pub sea_lanes: Vec<SeaLane>,
 }
 
 pub async fn get_canvas(
@@ -77,6 +78,7 @@ pub async fn get_canvas(
         golden_pixels,
         boss: eng.current_boss.clone(),
         owners,
+        sea_lanes: crate::game::world_map::compute_sea_lanes(&eng.grid),
     }))
 }
 

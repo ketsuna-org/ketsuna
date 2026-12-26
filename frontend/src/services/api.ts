@@ -5,6 +5,7 @@ import type {
   Coalition,
   GoldenPixel,
   OwnerMeta,
+  SeaLane,
   Season,
   StrategicNode,
   User,
@@ -76,6 +77,7 @@ export const api = {
       golden_pixels: GoldenPixel[];
       boss: BossInfo | null;
       owners?: Record<string, OwnerMeta>;
+      sea_lanes?: SeaLane[];
     }>('/api/season/canvas'),
 
   getLeaderboard: () =>
