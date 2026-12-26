@@ -17,6 +17,8 @@ pub struct Cell {
     pub building_level: u8,
     #[serde(default)]
     pub shielded_until: Option<String>,
+    #[serde(default)]
+    pub is_water: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +44,37 @@ impl Grid {
                 len
             ],
         }
+    }
+
+    pub fn new_world_map() -> Self {
+        let width = super::world_map::WORLD_WIDTH;
+        let height = super::world_map::WORLD_HEIGHT;
+        let mut cells = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let land = super::world_map::is_land(x, y, width, height);
+                cells.push(Cell {
+                    owner_id: None,
+                    color: if land {
+                        "#0d1e33".to_string()
+                    } else {
+                        "#030914".to_string()
+                    },
+                    hp: 0,
+                    is_water: !land,
+                    ..Default::default()
+                });
+            }
+        }
+        Self {
+            width,
+            height,
+            cells,
+        }
+    }
+
+    pub fn land_count(&self) -> usize {
+        self.cells.iter().filter(|c| !c.is_water).count()
     }
 
     pub fn in_bounds(&self, x: i32, y: i32) -> bool {
@@ -74,13 +107,17 @@ impl Grid {
     }
 
     pub fn occupancy_ratio(&self) -> f64 {
-        if self.cells.is_empty() {
+        let land = self.land_count();
+        if land == 0 {
             return 0.0;
         }
-        self.occupied_count() as f64 / self.cells.len() as f64
+        self.occupied_count() as f64 / land as f64
     }
 
     pub fn next_tier(&self) -> Option<(i32, i32)> {
+        if self.width != self.height {
+            return None;
+        }
         match self.width {
             100 => Some((150, 150)),
             150 => Some((200, 200)),
@@ -142,18 +179,32 @@ impl Grid {
 
     pub fn find_free_capital_spot(&self) -> (i32, i32) {
         let mut rng = rand::thread_rng();
-        for _ in 0..500 {
+        for _ in 0..800 {
             let x = rng.gen_range(2..(self.width - 2));
             let y = rng.gen_range(2..(self.height - 2));
             if let Some(c) = self.get(x, y) {
-                if c.owner_id.is_none() {
-                    return (x, y);
+                if !c.is_water && c.owner_id.is_none() {
+                    let land_neighbors = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+                        .iter()
+                        .filter(|(dx, dy)| {
+                            self.get(x + dx, y + dy)
+                                .map(|n| !n.is_water)
+                                .unwrap_or(false)
+                        })
+                        .count();
+                    if land_neighbors >= 3 {
+                        return (x, y);
+                    }
                 }
             }
         }
         for y in 0..self.height {
             for x in 0..self.width {
-                if self.get(x, y).map(|c| c.owner_id.is_none()).unwrap_or(false) {
+                if self
+                    .get(x, y)
+                    .map(|c| !c.is_water && c.owner_id.is_none())
+                    .unwrap_or(false)
+                {
                     return (x, y);
                 }
             }

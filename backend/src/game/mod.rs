@@ -4,6 +4,7 @@ pub mod boss;
 pub mod bots;
 pub mod grid;
 pub mod tasks;
+pub mod world_map;
 
 use chrono::{Duration, Utc};
 use rand::Rng;
@@ -37,6 +38,20 @@ impl GameEngine {
         .fetch_optional(pool)
         .await?;
 
+        let existing_season = match existing_season {
+            Some(s) if s.width != world_map::WORLD_WIDTH || s.height != world_map::WORLD_HEIGHT => {
+                sqlx::query("UPDATE seasons SET status = 'archived' WHERE id = ?")
+                    .bind(&s.id)
+                    .execute(pool)
+                    .await?;
+                sqlx::query("UPDATE users SET capital_x = NULL, capital_y = NULL")
+                    .execute(pool)
+                    .await?;
+                None
+            }
+            other => other,
+        };
+
         let season = match existing_season {
             Some(s) => s,
             None => {
@@ -44,9 +59,9 @@ impl GameEngine {
                 let ends = now + Duration::days(season_duration_days);
                 let s = Season {
                     id: Uuid::new_v4().to_string(),
-                    name: format!("Saison 1 — {}", now.format("%b %Y")),
-                    width: 100,
-                    height: 100,
+                    name: format!("Saison 1 — Carte du Monde ({})", now.format("%b %Y")),
+                    width: world_map::WORLD_WIDTH,
+                    height: world_map::WORLD_HEIGHT,
                     starts_at: now.to_rfc3339(),
                     ends_at: ends.to_rfc3339(),
                     status: "active".to_string(),
@@ -77,9 +92,10 @@ impl GameEngine {
         .await?;
 
         let grid = match snapshot {
-            Some((blob,)) => Grid::from_compressed_blob(&blob)
-                .unwrap_or_else(|_| Grid::new(season.width, season.height)),
-            None => Grid::new(season.width, season.height),
+            Some((blob,)) => {
+                Grid::from_compressed_blob(&blob).unwrap_or_else(|_| Grid::new_world_map())
+            }
+            None => Grid::new_world_map(),
         };
 
         let mut nodes = sqlx::query_as::<_, StrategicNode>(
@@ -90,7 +106,7 @@ impl GameEngine {
         .await?;
 
         if nodes.is_empty() {
-            nodes = Self::spawn_nodes(pool, &season.id, 0, 0, grid.width, grid.height, 16).await?;
+            nodes = Self::spawn_nodes(pool, &season.id, &grid, 0, 0, grid.width, grid.height, 24).await?;
         }
 
         let mut engine = Self {
@@ -111,6 +127,7 @@ impl GameEngine {
     pub async fn spawn_nodes(
         pool: &SqlitePool,
         season_id: &str,
+        grid: &Grid,
         min_x: i32,
         min_y: i32,
         max_x: i32,
@@ -121,10 +138,15 @@ impl GameEngine {
         let mut coords = Vec::with_capacity(count);
         {
             let mut rng = rand::thread_rng();
-            for _ in 0..count {
-                let x = rng.gen_range((min_x + 3)..(max_x - 3).max(min_x + 4));
-                let y = rng.gen_range((min_y + 3)..(max_y - 3).max(min_y + 4));
-                coords.push((x, y));
+            let mut attempts = 0;
+            while coords.len() < count && attempts < count * 40 {
+                attempts += 1;
+                let x = rng.gen_range((min_x + 2)..(max_x - 2).max(min_x + 3));
+                let y = rng.gen_range((min_y + 2)..(max_y - 2).max(min_y + 3));
+                if grid.get(x, y).map(|c| !c.is_water).unwrap_or(false) && !coords.contains(&(x, y))
+                {
+                    coords.push((x, y));
+                }
             }
         }
         for (i, (x, y)) in coords.into_iter().enumerate() {
@@ -264,7 +286,7 @@ impl GameEngine {
                     .await;
 
                 if let Ok(extra) =
-                    Self::spawn_nodes(pool, &self.season.id, old_w, 0, nw, nh, 8).await
+                    Self::spawn_nodes(pool, &self.season.id, &self.grid, old_w, 0, nw, nh, 8).await
                 {
                     self.nodes.extend(extra);
                 }

@@ -113,6 +113,9 @@ pub async fn move_army(
     if !engine.grid.in_bounds(target_x, target_y) {
         return Err("Destination hors de la carte".to_string());
     }
+    if engine.grid.get(target_x, target_y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     let Some(army) = engine.armies.iter_mut().find(|a| a.id == army_id) else {
         return Err("Armée introuvable".to_string());
     };
@@ -176,8 +179,23 @@ pub async fn step_armies(engine: &mut GameEngine, pool: &SqlitePool) {
 
         let dx = (tx - army.x).signum();
         let dy = (ty - army.y).signum();
-        let nx = if dx != 0 { army.x + dx } else { army.x };
-        let ny = if dx != 0 { army.y } else { army.y + dy };
+        let mut nx = if dx != 0 { army.x + dx } else { army.x };
+        let mut ny = if dx != 0 { army.y } else { army.y + dy };
+        if engine.grid.get(nx, ny).map(|c| c.is_water).unwrap_or(true) {
+            let alt_x = army.x;
+            let alt_y = if dy != 0 { army.y + dy } else { army.y };
+            if !engine.grid.get(alt_x, alt_y).map(|c| c.is_water).unwrap_or(true) {
+                nx = alt_x;
+                ny = alt_y;
+            } else {
+                engine.armies[i].target_x = None;
+                engine.armies[i].target_y = None;
+                let _ = engine.tx.send(ServerEvent::ArmyDelta {
+                    army: engine.armies[i].clone(),
+                });
+                continue;
+            }
+        }
 
         // Check enemy army on (nx, ny)
         if let Some(enemy_idx) = engine

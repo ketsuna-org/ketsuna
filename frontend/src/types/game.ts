@@ -47,6 +47,7 @@ export interface Cell {
   building?: string | null;
   building_level?: number;
   shielded?: boolean;
+  is_water?: boolean;
 }
 
 export interface Army {
@@ -169,6 +170,8 @@ export type ServerEvent =
       x: number;
       y: number;
       count: number;
+      from_x?: number | null;
+      from_y?: number | null;
     }
   | {
       type: 'global_banner';

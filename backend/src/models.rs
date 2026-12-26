@@ -223,6 +223,10 @@ pub enum ServerEvent {
         x: i32,
         y: i32,
         count: usize,
+        #[serde(default)]
+        from_x: Option<i32>,
+        #[serde(default)]
+        from_y: Option<i32>,
     },
     GlobalBanner {
         username: String,

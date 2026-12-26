@@ -99,6 +99,7 @@ export function App() {
               building: ev.building,
               building_level: ev.building_level,
               shielded: ev.shielded,
+              is_water: next[idx]?.is_water,
             };
           }
           return next;
@@ -135,7 +136,15 @@ export function App() {
       } else if (ev.type === 'fx') {
         if (ev.kind === 'encircle') sound.playEncircle();
         if (ev.kind === 'missile') sound.playMissile();
-        const wave: FxWave = { id: Date.now() + Math.random(), kind: ev.kind, x: ev.x, y: ev.y, createdAt: Date.now() };
+        const wave: FxWave = {
+          id: Date.now() + Math.random(),
+          kind: ev.kind,
+          x: ev.x,
+          y: ev.y,
+          fromX: ev.from_x ?? undefined,
+          fromY: ev.from_y ?? undefined,
+          createdAt: Date.now(),
+        };
         setFxWaves((prev) => [...prev.slice(-10), wave]);
       } else if (ev.type === 'war_log') {
         setWarLogs((prev) => [ev, ...prev].slice(0, 40));
@@ -252,6 +261,7 @@ export function App() {
         goldenPixels={goldenPixels}
         owners={owners}
         fxWaves={fxWaves}
+        boss={boss}
         activeTool={activeTool}
         paintMode={paintMode}
         selectedArmyId={selectedArmyId}

@@ -139,6 +139,9 @@ pub async fn place_pixel(
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
     }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
+    }
 
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
         .bind(user_id)
@@ -152,6 +155,9 @@ pub async fn place_pixel(
     }
 
     let target_cell = engine.grid.get(x, y).cloned().unwrap();
+    if target_cell.is_water {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     if target_cell.owner_id.as_deref() == Some(user_id) {
         return Err("Cette case vous appartient déjà".to_string());
     }
@@ -339,6 +345,9 @@ pub async fn build_structure(
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
     }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     let (e_cost, s_cost, hp, max_count) = match building {
         "city" => (20.0, 40.0, 3_u8, 5_usize),
         "barracks" => (15.0, 30.0, 2_u8, 5_usize),
@@ -350,6 +359,9 @@ pub async fn build_structure(
     };
 
     let cell = engine.grid.get(x, y).cloned().unwrap();
+    if cell.is_water {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     if cell.owner_id.as_deref() != Some(user_id) {
         return Err("Vous ne pouvez construire que sur vos propres cases".to_string());
     }
@@ -432,6 +444,9 @@ pub async fn upgrade_building(
 ) -> Result<(), String> {
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
+    }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
     }
     let cell = engine.grid.get(x, y).cloned().unwrap();
     if cell.owner_id.as_deref() != Some(user_id) || cell.building.is_none() {
@@ -529,6 +544,9 @@ pub async fn shield_city(
 ) -> Result<(), String> {
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
+    }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
     }
     let cell = engine.grid.get(x, y).cloned().unwrap();
     if cell.owner_id.as_deref() != Some(user_id)
@@ -666,6 +684,9 @@ pub async fn launch_emp_missile(
                 continue;
             }
             let cell = engine.grid.get(x, y).cloned().unwrap();
+            if cell.is_water {
+                continue;
+            }
             let cell_shielded = cell
                 .shielded_until
                 .as_deref()
@@ -734,6 +755,8 @@ pub async fn launch_emp_missile(
         x: cx,
         y: cy,
         count: 9,
+        from_x: user.capital_x,
+        from_y: user.capital_y,
     });
     engine
         .log_war_event(
@@ -906,6 +929,8 @@ pub async fn annex_empire_on_capital_fall(
         x: cx,
         y: cy,
         count: annexed + 1,
+        from_x: None,
+        from_y: None,
     });
 
     engine
@@ -986,7 +1011,15 @@ async fn capture_encircled_pockets(
             for (ndx, ndy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
                 let nx = px + ndx;
                 let ny = py + ndy;
-                if !engine.grid.in_bounds(nx, ny) || visited.contains(&(nx, ny)) {
+                if !engine.grid.in_bounds(nx, ny) {
+                    enclosed = false;
+                    continue;
+                }
+                if visited.contains(&(nx, ny)) {
+                    continue;
+                }
+                if engine.grid.get(nx, ny).map(|c| c.is_water).unwrap_or(false) {
+                    enclosed = false;
                     continue;
                 }
                 if engine.grid.get(nx, ny).and_then(|c| c.owner_id.as_deref()) == Some(&user.id) {
@@ -1031,6 +1064,8 @@ async fn capture_encircled_pockets(
             x: cx,
             y: cy,
             count: total_captured,
+            from_x: None,
+            from_y: None,
         });
         if total_captured >= 3 {
             engine
@@ -1057,6 +1092,9 @@ pub async fn build_bunker(
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
     }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
         .bind(user_id)
         .fetch_one(pool)
@@ -1071,6 +1109,9 @@ pub async fn build_bunker(
     }
 
     let cell = engine.grid.get(x, y).cloned().unwrap();
+    if cell.is_water {
+        return Err("Zone maritime infranchissable".to_string());
+    }
     if cell.owner_id.as_deref() != Some(user_id) {
         return Err("Vous ne pouvez fortifier que vos propres cases".to_string());
     }
@@ -1130,6 +1171,9 @@ pub async fn airdrop(
 ) -> Result<(), String> {
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
+    }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
     }
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
         .bind(user_id)
@@ -1323,6 +1367,8 @@ pub async fn launch_missile(
             x: dx,
             y: dy,
             count: 1,
+            from_x: None,
+            from_y: None,
         });
         engine
             .log_war_event(
@@ -1346,6 +1392,9 @@ pub async fn launch_missile(
                 continue;
             }
             let cell = engine.grid.get(x, y).cloned().unwrap();
+            if cell.is_water {
+                continue;
+            }
             if cell.is_capital {
                 if let Some(ref owner) = cell.owner_id {
                     if is_capital_shielded(pool, owner).await {
@@ -1408,6 +1457,8 @@ pub async fn launch_missile(
         x: cx,
         y: cy,
         count: 9,
+        from_x: user.capital_x,
+        from_y: user.capital_y,
     });
     engine
         .log_war_event(
@@ -1440,6 +1491,9 @@ pub async fn place_golden_pixel(
 ) -> Result<(), String> {
     if !engine.grid.in_bounds(x, y) {
         return Err("Coordonnées hors de la carte".to_string());
+    }
+    if engine.grid.get(x, y).map(|c| c.is_water).unwrap_or(true) {
+        return Err("Zone maritime infranchissable".to_string());
     }
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
         .bind(user_id)

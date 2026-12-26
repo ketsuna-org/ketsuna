@@ -162,6 +162,7 @@ mod tests {
         }
 
         // u1 owns (5,5) and builds bunker
+        eng.grid = crate::game::grid::Grid::new(100, 100);
         eng.grid.get_mut(5, 5).unwrap().owner_id = Some("u1".to_string());
         actions::build_bunker(&mut eng, &pool, "u1", 5, 5).await.unwrap();
         assert_eq!(eng.grid.get(5, 5).unwrap().hp, 3);
@@ -189,6 +190,7 @@ mod tests {
         .unwrap();
 
         // Surround (10, 10) on 3 sides: (9,10), (11,10), (10,9)
+        eng.grid = crate::game::grid::Grid::new(100, 100);
         for (x, y) in [(9, 10), (11, 10), (10, 9)] {
             eng.grid.get_mut(x, y).unwrap().owner_id = Some("u1".to_string());
         }
@@ -239,6 +241,7 @@ mod tests {
             .unwrap();
         }
 
+        eng.grid = crate::game::grid::Grid::new(100, 100);
         eng.grid.get_mut(10, 10).unwrap().owner_id = Some("u1".to_string());
         // Victim has capital at (11,10) and another cell at (30,30)
         {

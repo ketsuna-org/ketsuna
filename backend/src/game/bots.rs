@@ -110,7 +110,7 @@ pub async fn step_bots(engine: &mut GameEngine, pool: &SqlitePool) {
                 let Some(cell) = engine.grid.get(x, y) else {
                     continue;
                 };
-                if cell.owner_id.as_deref() == Some(bot_id) {
+                if cell.is_water || cell.owner_id.as_deref() == Some(bot_id) {
                     continue;
                 }
                 if cell.is_capital || cell.is_bunker {

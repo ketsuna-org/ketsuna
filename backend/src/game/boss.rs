@@ -10,7 +10,7 @@ pub struct BossCandidate {
 
 /// Returns the user controlling > 15% of the total grid, if any.
 pub fn compute_boss(grid: &Grid) -> Option<BossCandidate> {
-    let total = grid.cells.len();
+    let total = grid.land_count();
     if total == 0 {
         return None;
     }
