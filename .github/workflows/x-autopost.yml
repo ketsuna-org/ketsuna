@@ -1,0 +1,45 @@
+name: X Auto-Post (Ketsuna War Report)
+
+on:
+  schedule:
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+    inputs:
+      custom_text:
+        description: 'Custom tweet text (optional)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Dry run (do not post)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  post-to-x:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Publish War Report to X
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ -n "${{ inputs.custom_text }}" ]; then
+            node scripts/x-autopost.mjs $ARGS --text "${{ inputs.custom_text }}"
+          else
+            node scripts/x-autopost.mjs $ARGS
+          fi
