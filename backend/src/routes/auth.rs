@@ -97,6 +97,8 @@ pub async fn guest_login(
         user.shield_until = Some(shield);
     }
 
+    ensure_user_has_capital(&state, &mut user).await;
+
     let token = create_jwt(&user.id, &state.config.jwt_secret)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
@@ -138,11 +140,13 @@ pub async fn upgrade_account(
     .await
     .map_err(|_| (StatusCode::CONFLICT, "Cet email est déjà utilisé".to_string()))?;
 
-    let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+    let mut user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
         .bind(&auth.user_id)
         .fetch_one(&state.pool)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    ensure_user_has_capital(&state, &mut user).await;
 
     Ok(Json(user))
 }
@@ -153,12 +157,29 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+async fn ensure_user_has_capital(state: &AppState, user: &mut User) {
+    let needs_capital = {
+        let eng = state.engine.read().await;
+        eng.grid.count_user_pixels(&user.id) == 0
+    };
+    if needs_capital {
+        let mut eng = state.engine.write().await;
+        if eng.grid.count_user_pixels(&user.id) == 0 {
+            if let Ok((cx, cy, shield)) = actions::place_capital(&mut eng, &state.pool, user).await {
+                user.capital_x = Some(cx);
+                user.capital_y = Some(cy);
+                user.shield_until = Some(shield);
+            }
+        }
+    }
+}
+
 pub async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<AuthResponse>, (StatusCode, String)> {
     let email = payload.email.trim().to_lowercase();
-    let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
+    let mut user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
         .bind(&email)
         .fetch_optional(&state.pool)
         .await
@@ -173,6 +194,8 @@ pub async fn login(
     if !verify_password(&payload.password, hash) {
         return Err((StatusCode::UNAUTHORIZED, "Identifiants invalides".to_string()));
     }
+
+    ensure_user_has_capital(&state, &mut user).await;
 
     let token = create_jwt(&user.id, &state.config.jwt_secret)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -219,6 +242,8 @@ pub async fn me(
             user.last_energy_sync = now;
         }
     }
+
+    ensure_user_has_capital(&state, &mut user).await;
 
     Ok(Json(user))
 }
