@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, Flame, Coins, Zap, Cog, UserPlus, ShoppingBag, Trophy, Users, Newspaper, Volume2, VolumeX } from 'lucide-react';
+import { Crown, Flame, Coins, Zap, Cog, UserPlus, ShoppingBag, Trophy, Users, Newspaper, Volume2, VolumeX, Share2, Check } from 'lucide-react';
 import { sound } from '../services/sound';
 import type { BossInfo, User } from '../types/game';
 
@@ -29,7 +29,16 @@ export const HudTopBar: React.FC<Props> = ({
   onOpenHallOfFame,
 }) => {
   const [muted, setMuted] = useState(sound.isMuted());
+  const [copied, setCopied] = useState(false);
   const progressPct = Math.round((user.energy_balance % 1) * 100);
+
+  const handleShare = () => {
+    const url = `${window.location.origin}/?ref=${encodeURIComponent(user.username)}`;
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    }).catch(() => {});
+  };
 
   return (
     <header className="fixed top-0 left-0 right-0 z-30 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none font-mono">
@@ -75,6 +84,13 @@ export const HudTopBar: React.FC<Props> = ({
           className="p-2 clip-chamfer-sm bg-slate-950/95 border border-slate-700 hover:border-cyan-400 text-slate-200"
         >
           {muted ? <VolumeX className="w-4 h-4 text-slate-500" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+        </button>
+        <button
+          onClick={handleShare}
+          title={copied ? 'Lien copié !' : "Partager un lien d'invitation"}
+          className={`p-2 clip-chamfer-sm bg-slate-950/95 border text-slate-200 ${copied ? 'border-emerald-400' : 'border-slate-700 hover:border-cyan-400'}`}
+        >
+          {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
         </button>
         <button onClick={onOpenWarLog} title="Journal de Guerre" className="p-2 clip-chamfer-sm bg-slate-950/95 border border-slate-700 hover:border-cyan-400 text-slate-200">
           <Newspaper className="w-4 h-4" />
