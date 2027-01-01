@@ -1,5 +1,9 @@
 # Ketsuna (`ketsuna.com`) — V1
 
+<p align="center">
+  <img src="docs/preview.jpg" alt="Ketsuna preview" width="100%" />
+</p>
+
 Micro-wargame territorial en temps réel sur navigateur (mobile-first), inspiré de **Pixel War** et **Call of War**.
 
 ## Démarrage rapide (Docker Compose)
